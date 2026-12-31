@@ -13,7 +13,10 @@ import {
   Menu,
   Moon,
   Network,
+  Pause,
+  Play,
   Radar,
+  Radio,
   Settings,
   Sun,
   UserCircle,
@@ -21,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useRealtime } from '../context/RealtimeContext';
 import { roleLabel } from '../api/client';
 import { Avatar, TraceLogo } from './UI';
 
@@ -41,8 +45,17 @@ const NAV_ITEMS = [
 
 export const AppShell: React.FC = () => {
   const { user, logout, theme, toggleTheme } = useAuth();
+  const { status: liveStatus, paused, togglePaused } = useRealtime();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [utcTime, setUtcTime] = useState(() => new Date().toISOString().slice(11, 19));
+
+  React.useEffect(() => {
+    const id = window.setInterval(() => {
+      setUtcTime(new Date().toISOString().slice(11, 19));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const handleLogout = async () => {
     await logout();
@@ -146,11 +159,29 @@ export const AppShell: React.FC = () => {
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-[11px] font-mono text-muted truncate">
-              <span className="w-1.5 h-1.5 rounded-full bg-neon shrink-0" />
-              <span className="text-softgreen hidden sm:inline">VAULT INTEGRITY:</span>
-              <span className="text-ink hidden sm:inline">READ-ONLY ENFORCED</span>
-              <span className="text-edge hidden md:inline">|</span>
-              <span className="hidden md:inline text-muted">HASHING: SHA-256 + MD5</span>
+              <button
+                onClick={togglePaused}
+                title={paused ? 'Resume live real-time stream' : 'Pause live real-time stream'}
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border transition-colors ${
+                  liveStatus === 'connected'
+                    ? 'border-forest bg-forest/15 text-neon'
+                    : liveStatus === 'reconnecting'
+                    ? 'border-warn/50 bg-warn/10 text-warn'
+                    : 'border-edge bg-card text-muted'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    liveStatus === 'connected' ? 'bg-neon animate-pulse' : liveStatus === 'reconnecting' ? 'bg-warn' : 'bg-muted'
+                  }`}
+                />
+                <Radio className="w-3 h-3" />
+                <span>{liveStatus === 'connected' ? 'LIVE' : liveStatus === 'reconnecting' ? 'SYNCING' : liveStatus === 'paused' ? 'PAUSED' : 'OFFLINE'}</span>
+                {paused ? <Play className="w-2.5 h-2.5 ml-0.5" /> : <Pause className="w-2.5 h-2.5 ml-0.5 opacity-70" />}
+              </button>
+              <span className="hidden md:inline text-softgreen">UTC {utcTime}</span>
+              <span className="text-edge hidden lg:inline">|</span>
+              <span className="hidden lg:inline text-muted">READ-ONLY VAULT · SHA-256 + MD5</span>
             </div>
           </div>
 

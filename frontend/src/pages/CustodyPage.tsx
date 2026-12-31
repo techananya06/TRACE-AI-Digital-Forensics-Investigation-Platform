@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { api, extractErrorMessage, formatTimestamp, TOKEN_KEY } from '../api/client';
+import { useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../context/ToastContext';
 import type { CustodyEvent } from '../types';
 import { Avatar, LoadingBlock, PageHeader, TerminalPanel } from '../components/UI';
 
 export const CustodyPage: React.FC = () => {
   const { notify } = useToast();
+  const { eventTick } = useRealtime();
   const [events, setEvents] = useState<CustodyEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionFilter, setActionFilter] = useState('all');
@@ -15,21 +17,25 @@ export const CustodyPage: React.FC = () => {
   const [verifyReport, setVerifyReport] = useState<any>(null);
   const [verifyLogs, setVerifyLogs] = useState<string[]>([]);
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const { data } = await api.get<CustodyEvent[]>('/custody', {
         params: { action: actionFilter },
       });
       setEvents(data);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    load(false);
   }, [actionFilter]);
+
+  useEffect(() => {
+    if (eventTick > 0) load(true);
+  }, [eventTick]);
 
   const verifyAllChains = async () => {
     setVerifying(true);

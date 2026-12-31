@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { RealtimeProvider } from './context/RealtimeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AppShell } from './components/Shell';
 import { LoadingBlock } from './components/UI';
@@ -37,8 +38,9 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 export const App: React.FC = () => (
   <BrowserRouter>
     <AuthProvider>
-      <ToastProvider>
-        <Routes>
+      <RealtimeProvider>
+        <ToastProvider>
+          <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
@@ -71,7 +73,8 @@ export const App: React.FC = () => (
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </ToastProvider>
+        </ToastProvider>
+      </RealtimeProvider>
     </AuthProvider>
   </BrowserRouter>
 );

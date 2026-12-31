@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -10,7 +11,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.routers import analysis, auth, cases, custody, dashboard, evidence, iocs
+from app.realtime import event_bus
+from app.routers import analysis, auth, cases, custody, dashboard, evidence, iocs, stream
 from app.routers.platform import (
     ai_router,
     audit_router,
@@ -24,6 +26,7 @@ from app.seed import seed_database
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    event_bus.bind_loop(asyncio.get_running_loop())
     settings.ensure_directories()
     Base.metadata.create_all(bind=engine)
     if settings.demo_mode:
@@ -53,8 +56,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_and_rate_limit_middleware(request: Request, call_next):
-    # Rate limiting (skip health probe)
-    if request.url.path != "/api/health":
+    # Rate limiting (skip health probe & long-lived SSE stream)
+    if request.url.path not in ("/api/health", "/api/stream"):
         ip = get_client_ip(request)
         if not rate_limiter.is_allowed(f"{ip}"):
             return JSONResponse(
@@ -78,6 +81,7 @@ def health_check():
         "service": "TRACE Forensic Platform API",
         "version": settings.app_version,
         "demo_mode": settings.demo_mode,
+        "realtime_subscribers": event_bus.subscriber_count,
     }
 
 
@@ -88,6 +92,7 @@ app.include_router(evidence.router)
 app.include_router(custody.router)
 app.include_router(analysis.router)
 app.include_router(iocs.router)
+app.include_router(stream.router)
 app.include_router(ai_router)
 app.include_router(reports_router)
 app.include_router(team_router)

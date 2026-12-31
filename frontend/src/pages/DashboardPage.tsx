@@ -22,6 +22,7 @@ import {
   YAxis,
 } from 'recharts';
 import { api, formatBytes, formatTimestamp } from '../api/client';
+import { useRealtime } from '../context/RealtimeContext';
 import {
   Avatar,
   LoadingBlock,
@@ -40,49 +41,74 @@ const SEVERITY_COLORS: Record<string, string> = {
 };
 
 export const DashboardPage: React.FC = () => {
+  const { status: liveStatus, eventTick, lastHeartbeat, events: liveEvents } = useRealtime();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lastSynced, setLastSynced] = useState<string | null>(null);
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await api.get('/dashboard');
       setData(res.data);
+      setLastSynced(new Date().toISOString().slice(11, 19));
     } catch {
-      setError('Failed to load dashboard metrics from backend.');
+      if (!silent) setError('Failed to load dashboard metrics from backend.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    load(false);
   }, []);
+
+  // Re-fetch silently whenever a live SSE activity/custody event arrives
+  useEffect(() => {
+    if (eventTick > 0) load(true);
+  }, [eventTick]);
+
+  // Periodic background sync when live stream is active
+  useEffect(() => {
+    if (liveStatus !== 'connected') return;
+    const id = window.setInterval(() => load(true), 15000);
+    return () => window.clearInterval(id);
+  }, [liveStatus]);
 
   if (loading) return <LoadingBlock label="Querying live forensic command center..." />;
   if (error || !data) {
     return (
       <div className="panel p-6 text-danger text-sm font-mono flex items-center justify-between">
         <span>{error || 'No dashboard data returned.'}</span>
-        <button onClick={load} className="btn-secondary">Retry</button>
+        <button onClick={() => load(false)} className="btn-secondary">Retry</button>
       </div>
     );
   }
 
   const m = data.metrics;
   const integrity = data.integrity_summary;
+  const liveTerminalLines = [
+    ...(liveEvents.slice(0, 8).map((evt) => {
+      const ts = evt.timestamp ? evt.timestamp.slice(11, 19) : '';
+      if (evt.type === 'custody') {
+        return `[${ts}] CUSTODY ${String(evt.data.action || '').toUpperCase()} :: ${evt.data.evidence_uid || ''} — ${evt.data.notes || ''}`;
+      }
+      return `[${ts}] ${String(evt.data.action || 'event').toUpperCase()} — ${evt.data.description || ''}`;
+    })),
+    ...(data.latest_engine_logs || []),
+  ];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        kicker="COMMAND CENTER :: LIVE DB TELEMETRY"
+        kicker={`COMMAND CENTER :: ${liveStatus === 'connected' ? 'REAL-TIME SSE STREAM ACTIVE' : 'LIVE DB TELEMETRY'}${lastSynced ? ` · SYNCED ${lastSynced} UTC` : ''}`}
         title="Investigation Overview"
         subtitle="Real-time posture across active cases, evidence integrity, forensic findings, and investigator custody events."
         actions={
           <>
-            <button onClick={load} className="btn-secondary">
+            <button onClick={() => load(false)} className="btn-secondary">
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </button>
             <Link to="/cases/new" className="btn-primary">
@@ -231,8 +257,9 @@ export const DashboardPage: React.FC = () => {
 
         <div className="lg:col-span-5 flex flex-col gap-4">
           <TerminalPanel
-            title="LATEST FORENSIC ENGINE LOG"
-            lines={data.latest_engine_logs || []}
+            title={`LIVE EVENT & ENGINE STREAM${lastHeartbeat ? ' :: CONNECTED' : ''}`}
+            lines={liveTerminalLines}
+            active={liveStatus === 'connected'}
             maxHeight="215px"
           />
           <div className="panel p-4 space-y-2.5">

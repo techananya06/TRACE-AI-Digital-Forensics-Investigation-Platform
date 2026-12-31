@@ -181,6 +181,24 @@ def log_activity(
     db.add(entry)
     db.commit()
     db.refresh(entry)
+    try:
+        from app.realtime import event_bus
+
+        event_bus.publish(
+            "activity",
+            {
+                "id": entry.id,
+                "action": entry.action,
+                "entity_type": entry.entity_type,
+                "entity_id": entry.entity_id,
+                "description": entry.description,
+                "severity": entry.severity,
+                "user_id": entry.user_id,
+                "created_at": entry.created_at.isoformat() if entry.created_at else None,
+            },
+        )
+    except Exception:
+        pass
     return entry
 
 
@@ -257,6 +275,24 @@ def append_custody_event(
     db.add(event)
     db.commit()
     db.refresh(event)
+    try:
+        from app.realtime import event_bus
+
+        event_bus.publish(
+            "custody",
+            {
+                "id": event.id,
+                "evidence_id": event.evidence_id,
+                "evidence_uid": evidence.evidence_uid,
+                "case_id": event.case_id,
+                "action": event.action,
+                "notes": event.notes,
+                "event_hash": event.event_hash[:16],
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+            },
+        )
+    except Exception:
+        pass
     return event
 
 

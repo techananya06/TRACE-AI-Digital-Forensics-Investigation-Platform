@@ -1,33 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { api, formatTimestamp, TOKEN_KEY } from '../api/client';
+import { useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../context/ToastContext';
 import type { ActivityLog } from '../types';
 import { Avatar, LoadingBlock, PageHeader } from '../components/UI';
 
 export const AuditLogsPage: React.FC = () => {
   const { notify } = useToast();
+  const { eventTick } = useRealtime();
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('all');
 
-  const load = async () => {
-    setLoading(true);
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const { data } = await api.get<ActivityLog[]>('/audit', {
         params: { search: search || undefined, severity },
       });
       setLogs(data);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    const t = setTimeout(load, 180);
+    const t = setTimeout(() => load(false), 180);
     return () => clearTimeout(t);
   }, [search, severity]);
+
+  useEffect(() => {
+    if (eventTick > 0) load(true);
+  }, [eventTick]);
 
   const exportCsv = async () => {
     const token = localStorage.getItem(TOKEN_KEY);
